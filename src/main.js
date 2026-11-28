@@ -6,8 +6,10 @@ const fs = require('fs/promises');
 const entryFile = () => path.join(app.getPath('userData'), 'entry.json');
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
 
-// Notion panel layout (content px). Planner column stays fixed; the panel absorbs the rest.
-const PLANNER_WIDTH = 480;
+// Layout (content px). Divider sits between the planner pane and the Notion panel.
+const DIVIDER_WIDTH = 6;
+const DEFAULT_PLANNER_WIDTH = 480;
+const MIN_PLANNER_WIDTH = 360;
 const DEFAULT_PANEL_WIDTH = 420;
 const MIN_PANEL_WIDTH = 320;
 
@@ -54,6 +56,7 @@ let notionView = null; // WebContentsView, created lazily on first show
 let notionVisible = false;
 let notionUrl = '';
 let notionWidth = DEFAULT_PANEL_WIDTH;
+let plannerWidth = DEFAULT_PLANNER_WIDTH; // resizable via the divider
 
 // Hosts the panel may navigate to (login flows included).
 const PANEL_ALLOWED_HOSTS = ['notion.so', 'notion.com', 'notion.site', 'accounts.google.com'];
@@ -78,10 +81,20 @@ function clampPanelWidth(w) {
   return Number.isFinite(n) && n >= MIN_PANEL_WIDTH ? Math.round(n) : DEFAULT_PANEL_WIDTH;
 }
 
-// Panel covers everything right of the fixed planner column.
+function clampPlannerWidth(w) {
+  const n = Number(w);
+  return Number.isFinite(n) && n >= MIN_PLANNER_WIDTH ? Math.round(n) : DEFAULT_PLANNER_WIDTH;
+}
+
+// Panel covers everything right of the planner pane and the divider.
 function panelBounds() {
   const [w, h] = mainWindow.getContentSize();
-  return { x: PLANNER_WIDTH, y: 0, width: Math.max(0, w - PLANNER_WIDTH), height: h };
+  return {
+    x: plannerWidth + DIVIDER_WIDTH,
+    y: 0,
+    width: Math.max(0, w - plannerWidth - DIVIDER_WIDTH),
+    height: h,
+  };
 }
 
 function ensureNotionView() {
@@ -114,43 +127,43 @@ function ensureNotionView() {
 
 async function persistNotionState() {
   const cfg = await loadConfig();
-  await saveConfig({ ...cfg, notionUrl, notionVisible, notionWidth });
+  await saveConfig({ ...cfg, notionUrl, notionVisible, notionWidth, plannerWidth });
 }
 
 async function showNotionPanel() {
-  if (!notionUrl) return { url: notionUrl, visible: notionVisible };
+  if (!notionUrl) return { url: notionUrl, visible: notionVisible, plannerWidth };
   ensureNotionView();
 
   // Grow the window to the right; shift left if it would leave the screen.
   const bounds = mainWindow.getContentBounds();
   const wa = screen.getDisplayMatching(bounds).workArea;
-  const newWidth = PLANNER_WIDTH + notionWidth;
+  const newWidth = plannerWidth + DIVIDER_WIDTH + notionWidth;
   const x = Math.max(wa.x, Math.min(bounds.x, wa.x + wa.width - newWidth));
   mainWindow.setContentBounds({ x, y: bounds.y, width: newWidth, height: bounds.height });
-  mainWindow.setMinimumSize(PLANNER_WIDTH + MIN_PANEL_WIDTH, 240);
+  mainWindow.setMinimumSize(MIN_PLANNER_WIDTH + DIVIDER_WIDTH + MIN_PANEL_WIDTH, 240);
 
   notionVisible = true;
   notionView.setBounds(panelBounds());
   notionView.setVisible(true);
   await persistNotionState();
-  return { url: notionUrl, visible: notionVisible };
+  return { url: notionUrl, visible: notionVisible, plannerWidth };
 }
 
 async function hideNotionPanel() {
-  if (!notionView) return { url: notionUrl, visible: notionVisible };
+  if (!notionView) return { url: notionUrl, visible: notionVisible, plannerWidth };
   // Remember how wide the user stretched the panel.
   const [w] = mainWindow.getContentSize();
-  notionWidth = clampPanelWidth(w - PLANNER_WIDTH);
+  notionWidth = clampPanelWidth(w - plannerWidth - DIVIDER_WIDTH);
 
   // Keep the view alive (hidden) so Notion does not reload on re-show.
   notionView.setVisible(false);
-  mainWindow.setMinimumSize(PLANNER_WIDTH, 240);
+  mainWindow.setMinimumSize(MIN_PLANNER_WIDTH, 240);
   const bounds = mainWindow.getContentBounds();
-  mainWindow.setContentBounds({ ...bounds, width: PLANNER_WIDTH });
+  mainWindow.setContentBounds({ ...bounds, width: plannerWidth });
 
   notionVisible = false;
   await persistNotionState();
-  return { url: notionUrl, visible: notionVisible };
+  return { url: notionUrl, visible: notionVisible, plannerWidth };
 }
 
 // ---- Window ----
@@ -158,13 +171,14 @@ async function hideNotionPanel() {
 let mainWindow = null;
 
 function createWindow(cfg) {
-  // Restore panel state from config; the window may start already widened.
+  // Restore layout from config; the window may start already widened.
   notionUrl = String(cfg.notionUrl || '');
   notionWidth = clampPanelWidth(cfg.notionWidth);
+  plannerWidth = clampPlannerWidth(cfg.plannerWidth);
   const showPanel = Boolean(cfg.notionVisible) && Boolean(notionUrl);
 
   mainWindow = new BrowserWindow({
-    width: PLANNER_WIDTH + (showPanel ? notionWidth : 0),
+    width: plannerWidth + (showPanel ? DIVIDER_WIDTH + notionWidth : 0),
     height: 380,
     useContentSize: true, // width/height above describe the content area
     backgroundColor: '#0f1115', // dark background avoids white flash on load
@@ -220,8 +234,8 @@ if (!gotLock) {
     if (process.platform !== 'darwin') app.quit();
   });
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  app.on('activate', async () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(await loadConfig());
   });
 }
 
@@ -235,7 +249,32 @@ ipcMain.handle('autolaunch:set', (_e, enabled) => {
   return app.getLoginItemSettings().openAtLogin;
 });
 
-ipcMain.handle('notion:get-state', () => ({ url: notionUrl, visible: notionVisible }));
+ipcMain.handle('notion:get-state', () => ({
+  url: notionUrl,
+  visible: notionVisible,
+  plannerWidth,
+}));
+
+// Live divider drag: move the panel edge without touching the disk.
+ipcMain.handle('notion:resize-planner', (_e, raw) => {
+  const w = Number(raw);
+  if (!Number.isFinite(w)) return plannerWidth;
+  const [cw] = mainWindow.getContentSize();
+  const max = Math.max(MIN_PLANNER_WIDTH, cw - DIVIDER_WIDTH - MIN_PANEL_WIDTH);
+  plannerWidth = Math.round(Math.min(Math.max(w, MIN_PLANNER_WIDTH), max));
+  if (notionVisible && notionView) notionView.setBounds(panelBounds());
+  return plannerWidth;
+});
+
+// Drag finished: persist the current pane widths.
+ipcMain.handle('notion:save-layout', async () => {
+  if (notionVisible) {
+    const [cw] = mainWindow.getContentSize();
+    notionWidth = clampPanelWidth(cw - plannerWidth - DIVIDER_WIDTH);
+  }
+  await persistNotionState();
+  return { url: notionUrl, visible: notionVisible, plannerWidth };
+});
 
 ipcMain.handle('notion:set-url', async (_e, raw) => {
   const url = String(raw ?? '').trim();

@@ -10,4 +10,6 @@ contextBridge.exposeInMainWorld('api', {
   setNotionUrl: (url) => ipcRenderer.invoke('notion:set-url', url),
   showNotion: () => ipcRenderer.invoke('notion:show'),
   hideNotion: () => ipcRenderer.invoke('notion:hide'),
+  resizeNotionPlanner: (width) => ipcRenderer.invoke('notion:resize-planner', width),
+  saveNotionLayout: () => ipcRenderer.invoke('notion:save-layout'),
 });

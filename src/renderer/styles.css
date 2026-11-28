@@ -29,6 +29,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  width: 480px; /* JS (applyLayout) keeps this in sync with the saved layout */
   padding: 18px 18px 14px;
   gap: 12px;
 }
@@ -172,4 +173,21 @@ button.secondary.icon {
 /* Explicit display rules would override the hidden attribute. */
 [hidden] {
   display: none !important;
+}
+
+.notion-divider {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px; /* visual grip centered on the pane boundary */
+  cursor: col-resize;
+  background: var(--border);
+  z-index: 10;
+  transition: background 0.15s ease;
+}
+
+.notion-divider:hover,
+.notion-divider:active {
+  background: var(--accent);
 }
