@@ -28,8 +28,20 @@
 
         <div class="actions">
           <span id="status" class="status" aria-live="polite"></span>
+          <button id="notion-edit" type="button" class="secondary icon" title="Zmień link do notatki" hidden>✎</button>
+          <button id="notion-toggle" type="button" class="secondary">Notatka</button>
           <button id="save" type="button">Zapisz</button>
         </div>
+      </div>
+
+      <div id="notion-settings" class="notion-settings" hidden>
+        <input
+          type="url"
+          id="notion-url"
+          placeholder="Wklej link do notatki z Notion…"
+          spellcheck="false"
+        />
+        <button id="notion-apply" type="button">OK</button>
       </div>
     </main>
 

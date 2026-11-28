@@ -6,4 +6,8 @@ contextBridge.exposeInMainWorld('api', {
   saveEntry: (text) => ipcRenderer.invoke('entry:save', text),
   getAutolaunch: () => ipcRenderer.invoke('autolaunch:get'),
   setAutolaunch: (enabled) => ipcRenderer.invoke('autolaunch:set', enabled),
+  getNotionState: () => ipcRenderer.invoke('notion:get-state'),
+  setNotionUrl: (url) => ipcRenderer.invoke('notion:set-url', url),
+  showNotion: () => ipcRenderer.invoke('notion:show'),
+  hideNotion: () => ipcRenderer.invoke('notion:hide'),
 });

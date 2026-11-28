@@ -119,3 +119,57 @@ button:hover {
 button:active {
   transform: translateY(1px);
 }
+
+button.secondary {
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+
+button.secondary:hover {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+button.secondary.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button.secondary.icon {
+  padding: 8px 10px;
+  line-height: 1;
+}
+
+.notion-settings {
+  display: flex;
+  gap: 8px;
+}
+
+.notion-settings input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.notion-settings input:focus {
+  border-color: var(--accent);
+}
+
+.notion-settings input::placeholder {
+  color: var(--muted);
+}
+
+/* Explicit display rules would override the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
